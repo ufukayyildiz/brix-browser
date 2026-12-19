@@ -85,7 +85,7 @@ Read the [English privacy policy](https://brixyazilim.com/tools/brix-browser/pri
 
 ## Build from source
 
-Use Node.js 22 LTS, Rust stable and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your operating system. On Mac, install Xcode Command Line Tools.
+Use Node.js 22.12 or newer (22 LTS recommended), Rust stable and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your operating system. On Mac, install Xcode Command Line Tools. The Vite build pins the previous browser compatibility targets so upgrading the build tool does not silently raise the macOS WebKit requirement.
 
 ```sh
 git clone https://github.com/ufukayyildiz/brix-browser.git
