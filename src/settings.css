@@ -56,5 +56,17 @@
 .favorite-open small { font-size: 11px; color: var(--panel-muted); margin-top: 4px; }
 .remove-favorite { border: 0; border-radius: 6px; background: none; color: var(--panel-muted); font-size: 19px; width: 32px; height: 32px; flex: none; }
 .remove-favorite:hover { background: var(--panel-border); color: var(--panel-text); }
+.edit-favorite { border: 0; border-radius: 6px; background: none; color: var(--panel-muted); width: 30px; height: 30px; font-size: 18px; flex: none; }
+.edit-favorite:hover { background: var(--panel-border); color: var(--panel-text); }
+.favorite-editor { padding: 16px; margin: 4px 0 16px; border: 1px solid var(--panel-border); background: var(--panel-soft); border-radius: 10px; }
+.favorite-editor h4 { margin: 0 0 14px; font-size: 13px; }
+.favorite-editor label { display: block; font-size: 11px; margin: 10px 0; }
+.favorite-editor label span { display: block; margin-bottom: 6px; }
+.favorite-editor input { width: 100%; padding: 9px 10px; border: 1px solid var(--panel-border); border-radius: 6px; background: var(--panel-surface, var(--surface)); color: inherit; font-size: 12px; outline-color: var(--accent); }
+.favorite-editor p { font-size: 11px; color: var(--panel-muted); line-height: 1.6; }
+.favorite-editor .favorite-edit-error { color: #ac462e; }
+.favorite-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.favorite-edit-actions button { padding: 7px 14px; border: 1px solid var(--panel-border); border-radius: 6px; background: var(--surface); font-size: 12px; }
+.favorite-edit-actions button[type='submit'] { background: var(--accent); border-color: var(--accent); color: white; }
 .settings-tabs { overflow-x: auto; }
 .settings-tabs button { white-space: nowrap; flex-shrink: 0; padding-inline: 10px; }

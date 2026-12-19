@@ -29,7 +29,7 @@ The goal is a simple browser with fewer loaded pages and clear control over loca
 | **Tabs and navigation** | Open tabs, search or enter an address, go back/forward and use familiar keyboard shortcuts. |
 | **Sleeping tabs** | Keep 1, 2, 3, 5 or 8 ordinary tabs loaded. Inactive tabs also sleep after a configurable timeout. |
 | **Keep a tab awake** | Protect a music player, meeting or unfinished task from automatic sleeping. |
-| **Bookmarks** | Save a page with the star or `⌘D`; search saved pages and show or hide the bookmarks bar. Overflow opens in a list on the right. |
+| **Bookmarks** | Save with the star or `⌘D`; edit names and HTTPS addresses, search saved pages, and show or hide the compact, softly tinted bar. Site favicons appear alongside names; overflow opens in a list on the right. Right-click a bookmark to edit it. |
 | **Local history** | Search and reopen up to 500 visits from the last 30 days. Clear history or turn recording off. |
 | **HTTPS-only browsing** | Plain HTTP and unsupported external schemes are refused. Certificate errors are not bypassed. |
 | **Download consent** | Each file needs a native confirmation before a destination is created. Download redirects must remain HTTPS. |
@@ -61,6 +61,7 @@ The download page reads the release service at request time, so it follows the p
 ## Your data and permissions
 
 - No Brix account is required. History, bookmarks, preferences and WebKit site data stay on your Mac. They are not synced to Brix servers.
+- Visible bookmark icons are requested directly from the saved site's HTTPS `/favicon.ico`, without browser cookies, authorization headers or a page referrer. No third-party favicon service is used. Requests do not follow redirects; small PNG/ICO images are cached in memory, with a letter fallback when unavailable.
 - The Mac application uses **App Sandbox**. Downloads are staged inside its container, then exported to Downloads or a folder you explicitly select.
 - The application does not read website password/form fields. Websites still receive the information you enter into their own forms; HTTPS does not prove that a website is trustworthy.
 - URL queries and fragments are omitted from saved history/bookmarks. Titles and URL paths may still contain sensitive information. Local JSON files are access-restricted, not encrypted by the application.

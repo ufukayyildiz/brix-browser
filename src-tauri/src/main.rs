@@ -2,6 +2,7 @@
 
 mod downloads;
 mod favorites;
+mod favorite_icons;
 mod language;
 mod native_instance;
 mod native_updater;
@@ -25,7 +26,7 @@ use tauri::{
 };
 
 const CHROME_HEIGHT: f64 = 108.0;
-const FAVORITES_BAR_HEIGHT: f64 = 32.0;
+const FAVORITES_BAR_HEIGHT: f64 = 26.0;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -660,6 +661,7 @@ enum Action {
     ClearHistory,
     ToggleFavorite,
     RemoveFavorite { url: String },
+    EditFavorite { original: String, url: String, title: String },
     ToggleKeepAwake,
     SleepBackground,
     SetOverlay {
@@ -729,6 +731,9 @@ async fn perform(app: &AppHandle, action: Action) -> Result<Browser, String> {
         Action::RemoveFavorite { url } => {
             let url = privacy::saved_url(&url).ok_or("error.favoriteUrl")?;
             store.browser.lock().unwrap().favorites.retain(|item| item.url != url);
+        }
+        Action::EditFavorite { original, url, title } => {
+            favorites::edit(&mut store.browser.lock().unwrap().favorites, &original, &url, &title)?;
         }
         Action::OpenPopup => {
             let popup = store
@@ -1069,6 +1074,7 @@ fn main() {
     builder
         .invoke_handler(tauri::generate_handler![
             browser_command,
+            favorite_icons::favorite_icon,
             downloads::download_state,
             downloads::set_download_folder,
             app_info,
@@ -1085,6 +1091,7 @@ fn main() {
             let system_language = language::system_language();
             let display_language = browser.settings.language.resolve(system_language);
             app.manage(downloads::Downloads::default());
+            app.manage(favorite_icons::Icons::default());
             app.manage(Store {
                 browser: Mutex::new(browser),
                 gate: tokio::sync::Mutex::new(()),
@@ -1215,7 +1222,7 @@ mod tests {
     fn favorites_bar_preference_survives_restart_and_controls_native_page_bounds() {
         let legacy: Settings = serde_json::from_str("{}").unwrap();
         assert!(legacy.show_favorites_bar);
-        assert_eq!(chrome_height(&legacy), 140.0);
+        assert_eq!(chrome_height(&legacy), 134.0);
         let mut browser = Browser::default();
         browser.settings.show_favorites_bar = false;
         let saved = serde_json::to_vec(&disk_state(&browser)).unwrap();

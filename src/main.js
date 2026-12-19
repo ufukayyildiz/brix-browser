@@ -8,6 +8,8 @@ import { attachAddressBar } from './address-bar.js';
 import { filterHistory } from './history-ui.js';
 import { favoriteUrl, filterFavorites } from './favorites-ui.js';
 import { attachFavoritesBar } from './favorites-bar.js';
+import { createFavoriteIcons } from './favorite-icons.js';
+import { attachFavoriteEditor } from './favorites-editor.js';
 import { applyTranslations, localizeError, preferredLanguage, translate } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,11 +31,26 @@ let downloadRequest = 0;
 let updateResult = null;
 const t = (key, variables) => translate(language, key, variables);
 applyTranslations(document, language);
+const createFavoriteIcon = createFavoriteIcons(url => window.__TAURI_INTERNALS__ ? invoke('favorite_icon', { url }) : null);
+const favoriteEditor = attachFavoriteEditor({
+  form: $('favorite-editor'), text: t, onError: showError,
+  onSave: request => command('edit_favorite', request),
+  onClose: original => {
+    const row = [...$('favorites-list').children].find(row => row.dataset.favoriteUrl === original);
+    (row?.querySelector('.edit-favorite') || $('favorites-search')).focus();
+  },
+});
+async function editFavorite(item) {
+  selectSettingsTab('favorites');
+  await setSettings(true);
+  if (settingsOpen) favoriteEditor.open(item);
+}
 
 const favoritesBar = attachFavoritesBar({
   bar: $('favorites-bar'), items: $('favorites-bar-items'), empty: $('favorites-bar-empty'), more: $('favorites-bar-more'),
   menu: $('favorites-overflow-menu'), list: $('favorites-overflow-list'), backdrop: $('favorites-overflow-backdrop'), all: $('favorites-overflow-all'),
   text: t, onError: showError,
+  createIcon: createFavoriteIcon, onEdit: editFavorite,
   onOpen: async (url, newTab) => newTab ? command('new_tab', { url }) : navigate(url),
   onAll: () => openFavorites(),
   onMenuChange: async open => {
@@ -61,33 +78,40 @@ function renderFavorites() {
   $('home-favorites').hidden = !favorites.length;
   $('home-favorites-list').replaceChildren(...filterFavorites(favorites).slice(0, 6).map(item => {
     const button = document.createElement('button');
-    button.textContent = item.title || new URL(item.url).hostname;
+    const label = document.createElement('span'); label.className = 'favorite-label'; label.textContent = item.title || new URL(item.url).hostname;
+    button.append(createFavoriteIcon(item), label);
     button.title = item.url;
     button.onclick = () => navigate(item.url);
     return button;
   }));
   if (!settingsOpen || settingsTab !== 'favorites') return;
+  favoriteEditor.refresh();
   const focusedUrl = document.activeElement?.closest('[data-favorite-url]')?.dataset.favoriteUrl;
   const wasRemove = document.activeElement?.classList.contains('remove-favorite');
+  const wasEdit = document.activeElement?.classList.contains('edit-favorite');
   const items = filterFavorites(favorites, $('favorites-search').value, language);
   $('favorites-list').replaceChildren(...items.map(item => {
     const row = document.createElement('div'); row.className = 'favorite-entry'; row.dataset.favoriteUrl = item.url;
     const open = document.createElement('button'); open.className = 'favorite-open';
     const title = document.createElement('strong'); title.textContent = item.title || new URL(item.url).hostname;
     const url = document.createElement('small'); url.textContent = item.url;
-    open.append(title, url); open.title = item.url;
+    const label = document.createElement('span'); label.className = 'favorite-label'; label.append(title, url);
+    open.append(createFavoriteIcon(item), label); open.title = item.url;
     open.onclick = async () => { await setSettings(false); await command('new_tab', { url: item.url }); };
     const remove = document.createElement('button'); remove.className = 'remove-favorite'; remove.textContent = '×';
     remove.title = t('removeFavoriteNamed', { title: title.textContent }); remove.setAttribute('aria-label', remove.title);
     remove.onclick = () => command('remove_favorite', { url: item.url });
-    row.append(open, remove); return row;
+    const edit = document.createElement('button'); edit.className = 'edit-favorite'; edit.textContent = '✎';
+    edit.title = t('editFavoriteNamed', { title: title.textContent }); edit.setAttribute('aria-label', edit.title);
+    edit.onclick = () => favoriteEditor.open(item);
+    row.append(open, edit, remove); return row;
   }));
   if (!items.length) {
     const empty = document.createElement('p'); empty.className = 'history-empty'; empty.textContent = t(favorites.length ? 'favoritesNoMatch' : 'favoritesEmpty'); $('favorites-list').append(empty);
   }
   if (focusedUrl) {
     const row = [...$('favorites-list').children].find(item => item.dataset.favoriteUrl === focusedUrl);
-    if (row) row.querySelector(wasRemove ? '.remove-favorite' : '.favorite-open').focus();
+    if (row) row.querySelector(wasRemove ? '.remove-favorite' : wasEdit ? '.edit-favorite' : '.favorite-open').focus();
     else $('favorites-search').focus();
   }
 }

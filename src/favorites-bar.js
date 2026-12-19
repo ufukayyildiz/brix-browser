@@ -12,7 +12,7 @@ export function fitFavorites(widths, available, moreWidth = 30, gap = 6) {
   return count;
 }
 
-export function attachFavoritesBar({ bar, items, empty, more, menu, list, backdrop, all, text, onOpen, onMenuChange, onAll, onError }) {
+export function attachFavoritesBar({ bar, items, empty, more, menu, list, backdrop, all, text, onOpen, onMenuChange, onAll, onError, onEdit, createIcon }) {
   let favorites = [], buttons = [], signature = '', enabled = true;
   let open = false, desired = false, generation = 0, frame = 0, visibleCount = 0;
   const doc = bar.ownerDocument;
@@ -27,12 +27,19 @@ export function attachFavoritesBar({ bar, items, empty, more, menu, list, backdr
     element.dataset.favoriteUrl = item.url;
     const title = item.title || new URL(item.url).hostname;
     element.title = `${title}\n${item.url}`;
+    if (createIcon) element.append(createIcon(item, doc));
+    const label = doc.createElement('span'); label.className = 'favorite-label';
     if (overflow) {
       element.setAttribute('role', 'menuitem'); element.tabIndex = -1;
       const name = doc.createElement('strong'), url = doc.createElement('small');
       name.textContent = title; url.textContent = item.url;
-      element.append(name, url);
-    } else element.textContent = title;
+      label.append(name, url);
+    } else label.textContent = title;
+    element.append(label);
+    if (onEdit) element.oncontextmenu = event => {
+      event.preventDefault();
+      void setOpen(false).then(ok => { if (ok) return onEdit(item); }).catch(onError);
+    };
     element.onclick = event => openItem(item, event);
     element.onauxclick = event => openItem(item, event);
     return element;

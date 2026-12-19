@@ -1,4 +1,12 @@
 const messages = {
+  "editFavorite": ["Sık kullanılanı düzenle", "Edit favorite"],
+  "editFavoriteNamed": ["{title} kaydını düzenle", "Edit {title}"],
+  "favoriteName": ["Ad", "Name"],
+  "favoriteAddress": ["Adres (HTTPS)", "Address (HTTPS)"],
+  "save": ["Kaydet", "Save"],
+  "error.favoriteEditUrl": ["Kullanıcı adı veya parola içermeyen geçerli bir HTTPS adresi gir.", "Enter a valid HTTPS address without a username or password."],
+  "error.favoriteDuplicate": ["Bu adres zaten sık kullanılanlarda var.", "This address is already in your favorites."],
+  "error.favoriteMissing": ["Bu kayıt artık bulunamıyor. Listeyi yeniden aç.", "This favorite no longer exists. Reopen the list."],
   "favoritesBar": ["Sık kullanılanlar çubuğu", "Favorites bar"],
   "showFavoritesBar": ["Sık kullanılanlar çubuğunu göster", "Show favorites bar"],
   "favoritesBarHint": ["Adres çubuğunun altında gösterilir. Sığmayan kayıtlar sağdaki listede açılır.", "Shown below the address bar. Favorites that do not fit appear in the list on the right."],

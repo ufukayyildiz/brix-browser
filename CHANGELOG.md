@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.4 — 2026-12-19
+
+- Made the bookmarks bar thinner, with a soft sage background and its separator below the band.
+- Added bookmark name and HTTPS address editing from Settings or a right-click on a saved bookmark.
+- Added first-party HTTPS favicons with lazy loading, bounded in-memory caching and a letter fallback.
+
 ## 0.2.3 — 2026-12-19
 
 - Added a persistent show/hide preference for the bookmarks bar and a right-hand overflow list.
