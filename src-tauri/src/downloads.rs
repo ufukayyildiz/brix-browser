@@ -55,8 +55,10 @@ pub async fn install_guard(view: &Webview) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         let (send, receive) = tokio::sync::oneshot::channel();
+        let store = view.app_handle().state::<super::Store>();
+        let language = super::snapshot(view.app_handle()).settings.language.resolve(store.system_language);
         view.with_webview(move |native_view| {
-            let ok = unsafe { native::brix_install_download_guard(native_view.inner().cast()) };
+            let ok = unsafe { native::brix_install_download_guard(native_view.inner().cast(), i32::from(language == super::language::Language::Tr)) };
             let _ = send.send(ok != 0);
         }).map_err(|e| e.to_string())?;
         if matches!(receive.await, Ok(true)) { return Ok(()); }
@@ -412,7 +414,7 @@ mod native {
     };
 
     extern "C" {
-        pub fn brix_install_download_guard(view: *mut c_void) -> c_int;
+        pub fn brix_install_download_guard(view: *mut c_void, turkish: c_int) -> c_int;
         pub fn brix_cancel_downloads(view: *mut c_void, completion: *const c_void);
         pub fn brix_copy_download(source: c_int, destination: c_int) -> c_int;
         pub fn brix_choose_download_folder(bookmark: *const c_char) -> c_int;

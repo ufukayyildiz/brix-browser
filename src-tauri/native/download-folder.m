@@ -17,32 +17,67 @@
 
 @interface BrixNavigationGuard : NSObject <WKNavigationDelegate>
 @property(nonatomic, weak) id<WKNavigationDelegate> original;
+@property(nonatomic, weak) WKWebView *view;
 @property(nonatomic, strong) NSMutableArray<WKDownload *> *downloads;
 @property(nonatomic) BOOL draining;
 @property(nonatomic) BOOL cancellationComplete;
 @property(nonatomic, copy) void (^cancelWaiter)(void);
+@property(nonatomic, strong) NSAlert *approval;
+@property(nonatomic) BOOL turkish;
 - (void)completeCancellation;
+- (void)requestApprovalForName:(NSString *)name host:(NSString *)host completion:(void (^)(BOOL))completion;
 @end
 
 static char navigationGuardKey, downloadGuardKey;
+static BOOL approvalInProgress;
+static NSTimeInterval approvalWindow;
+static NSUInteger approvalCount;
+
+// Enforce the app's policy in WKDownload itself, independently of ATS and
+// navigation delegates. This callback also covers redirects after admission.
+static BOOL httpsURL(NSURL *url) {
+    return [url.scheme.lowercaseString isEqualToString:@"https"] && url.host.length
+        && !url.user.length && !url.password.length;
+}
+static BOOL downloadURL(NSURL *url) {
+    if (httpsURL(url)) return YES;
+    if (![url.scheme.lowercaseString isEqualToString:@"blob"]) return NO;
+    return httpsURL([NSURL URLWithString:[url.absoluteString substringFromIndex:5]]);
+}
 
 @implementation BrixDownloadGuard
 - (BOOL)respondsToSelector:(SEL)selector {
     return [super respondsToSelector:selector] || [self.original respondsToSelector:selector];
 }
 - (id)forwardingTargetForSelector:(SEL)selector { return self.original; }
+- (void)download:(WKDownload *)download willPerformHTTPRedirection:(NSHTTPURLResponse *)response
+    newRequest:(NSURLRequest *)request decisionHandler:(void (^)(WKDownloadRedirectPolicy))decision {
+    if (!self.owner || self.owner.draining || !httpsURL(request.URL)) {
+        decision(WKDownloadRedirectPolicyCancel);
+        return;
+    }
+    id<WKDownloadDelegate> original = self.original;
+    if ([original respondsToSelector:_cmd]) {
+        [original download:download willPerformHTTPRedirection:response newRequest:request decisionHandler:decision];
+    } else decision(WKDownloadRedirectPolicyAllow);
+}
 - (void)download:(WKDownload *)download decideDestinationUsingResponse:(NSURLResponse *)response
     suggestedFilename:(NSString *)name completionHandler:(void (^)(NSURL *))completion {
     id<WKDownloadDelegate> original = self.original;
-    if (!original || !self.owner || self.owner.draining) { completion(nil); return; }
-    [original download:download decideDestinationUsingResponse:response suggestedFilename:name
-        completionHandler:^(NSURL *destination) {
-            if (destination && self.owner && !self.owner.draining) {
-                self.accepted = YES;
-                [self.owner.downloads addObject:download];
-                completion(destination);
-            } else { completion(nil); }
-        }];
+    BrixNavigationGuard *owner = self.owner;
+    // No staging directory, destination or Rust transfer exists before approval.
+    if (!original || !owner || owner.draining || !downloadURL(response.URL)) { completion(nil); return; }
+    [owner requestApprovalForName:name host:response.URL.host completion:^(BOOL allowed) {
+        if (!allowed || owner.draining || !self.owner) { completion(nil); return; }
+        [original download:download decideDestinationUsingResponse:response suggestedFilename:name
+            completionHandler:^(NSURL *destination) {
+                if (destination && self.owner && !owner.draining) {
+                    self.accepted = YES;
+                    [owner.downloads addObject:download];
+                    completion(destination);
+                } else { completion(nil); }
+            }];
+    }];
 }
 - (void)downloadDidFinish:(WKDownload *)download {
     if (!self.accepted || self.terminal) return;
@@ -59,6 +94,32 @@ static char navigationGuardKey, downloadGuardKey;
 @end
 
 @implementation BrixNavigationGuard
+- (void)requestApprovalForName:(NSString *)name host:(NSString *)host completion:(void (^)(BOOL))completion {
+    NSWindow *window = self.view.window;
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    if (now - approvalWindow >= 60) { approvalWindow = now; approvalCount = 0; }
+    if (self.draining || approvalInProgress || approvalCount >= 10 || !window
+        || self.view.hiddenOrHasHiddenAncestor || window.attachedSheet || !NSApp.isActive) {
+        completion(NO); return;
+    }
+    approvalCount++;
+    approvalInProgress = YES;
+    NSAlert *alert = [NSAlert new];
+    self.approval = alert;
+    alert.messageText = self.turkish ? @"Dosya indirilsin mi?" : @"Download this file?";
+    NSString *safeName = [[name componentsSeparatedByCharactersInSet:NSCharacterSet.controlCharacterSet] componentsJoinedByString:@""];
+    if (safeName.length > 180) safeName = [safeName substringToIndex:180];
+    alert.informativeText = [NSString stringWithFormat:@"%@\n%@", safeName, host ?: @""];
+    [alert addButtonWithTitle:self.turkish ? @"Vazgeç" : @"Cancel"];
+    [alert addButtonWithTitle:self.turkish ? @"İndir" : @"Download"];
+    alert.buttons[0].keyEquivalent = @"\r";
+    alert.buttons[1].keyEquivalent = @"";
+    [alert beginSheetModalForWindow:window completionHandler:^(NSModalResponse result) {
+        self.approval = nil;
+        approvalInProgress = NO;
+        completion(!self.draining && result == NSAlertSecondButtonReturn);
+    }];
+}
 - (void)completeCancellation {
     self.cancellationComplete = YES;
     void (^callback)(void) = self.cancelWaiter;
@@ -86,12 +147,14 @@ static char navigationGuardKey, downloadGuardKey;
 }
 @end
 
-int brix_install_download_guard(void *pointer) {
+int brix_install_download_guard(void *pointer, int turkish) {
     WKWebView *view = (__bridge WKWebView *)pointer;
     if (objc_getAssociatedObject(view, &navigationGuardKey)) return 1;
     if (!view.navigationDelegate) return 0;
     BrixNavigationGuard *guard = [BrixNavigationGuard new];
     guard.original = view.navigationDelegate;
+    guard.view = view;
+    guard.turkish = turkish != 0;
     guard.downloads = [NSMutableArray new];
     objc_setAssociatedObject(view, &navigationGuardKey, guard, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     view.navigationDelegate = guard;
@@ -108,6 +171,9 @@ void brix_cancel_downloads(void *pointer, void (^completion)(void)) {
     if (guard.draining) return;
     // Freeze admission on the same main-thread boundary as Requested callbacks.
     guard.draining = YES;
+    if (guard.approval.window.sheetParent) {
+        [guard.approval.window.sheetParent endSheet:guard.approval.window returnCode:NSAlertFirstButtonReturn];
+    }
     NSArray<WKDownload *> *downloads = [guard.downloads copy];
     if (!downloads.count) { [guard completeCancellation]; return; }
     __block NSUInteger remaining = downloads.count;

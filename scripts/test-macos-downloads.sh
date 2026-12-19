@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+project=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+build=$(mktemp -d "${TMPDIR:-/tmp}/brix-download-tests.XXXXXX")
+if [ "$#" = 0 ]; then
+    trap 'rm -rf "$build"' EXIT
+    xcrun clang -Werror -fobjc-arc -mmacosx-version-min=12.0 -framework AppKit -framework WebKit "$project/tests/native/download-guard.m" -o "$build/check"
+    "$build/check"
+    exit
+fi
+app="$build/Brix Download Check.app"
+mkdir -p "$app/Contents/MacOS"
+xcrun clang -Werror -fobjc-arc -mmacosx-version-min=12.0 -framework AppKit -framework WebKit "$project/tests/native/download-guard.m" -o "$app/Contents/MacOS/check"
+python3 - "$app" "$build/entitlements.plist" <<'PY'
+import pathlib,plistlib,sys
+app=pathlib.Path(sys.argv[1]); (app/'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier':'com.brix.browser.downloadcheck','CFBundleExecutable':'check','CFBundleName':'Brix Download Check','CFBundlePackageType':'APPL','NSAppTransportSecurity':{'NSAllowsArbitraryLoads':False,'NSAllowsArbitraryLoadsInWebContent':False,'NSAllowsLocalNetworking':False}}))
+pathlib.Path(sys.argv[2]).write_bytes(plistlib.dumps({'com.apple.security.app-sandbox':True,'com.apple.security.network.client':True}))
+PY
+codesign --force --sign "${APPLE_SIGNING_IDENTITY:--}" --options runtime --entitlements "$build/entitlements.plist" "$app"
+codesign --verify --deep --strict "$app"
+open -W -n "$app" --args "$1"
+result="$HOME/Library/Containers/com.brix.browser.downloadcheck/Data/Library/Application Support/com.brix.browser.downloadcheck/results.json"
+python3 - "$result" <<'PY'
+import json,pathlib,sys
+data=json.loads(pathlib.Path(sys.argv[1]).read_text()); assert len(data)==4 and all(row['passed'] for row in data); print(json.dumps(data,indent=2))
+PY
+printf '%s\n' "Native runtime test app: $app"
