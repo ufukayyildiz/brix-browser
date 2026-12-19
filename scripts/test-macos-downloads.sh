@@ -20,9 +20,8 @@ codesign --force --sign "${APPLE_SIGNING_IDENTITY:--}" --options runtime --entit
 codesign --verify --deep --strict "$app"
 open -W -n --stdout "$build/stdout.log" --stderr "$build/stderr.log" "$app" --args "$1"
 cat "$build/stdout.log" "$build/stderr.log"
-result="$HOME/Library/Containers/com.brix.browser.downloadcheck/Data/Library/Application Support/com.brix.browser.downloadcheck/results.json"
-python3 - "$result" <<'PY'
+python3 - "$build/stdout.log" <<'PY'
 import json,pathlib,sys
-data=json.loads(pathlib.Path(sys.argv[1]).read_text()); assert len(data)==4 and all(row['passed'] for row in data); print(json.dumps(data,indent=2))
+lines=pathlib.Path(sys.argv[1]).read_text().splitlines(); payload=next(line.split('=',1)[1] for line in lines if line.startswith('BRIX_DOWNLOAD_RESULTS=')); data=json.loads(payload); cases=[row for row in data if 'case' in row]; assert len(cases)==4 and all(row['passed'] for row in cases); print(json.dumps(data,indent=2))
 PY
 printf '%s\n' "Native runtime test app: $app"
