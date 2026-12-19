@@ -4,6 +4,8 @@
 #include <copyfile.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pwd.h>
+#include <unistd.h>
 
 // Preserve Wry's delegate behavior while retaining the native cancellation
 // handles. All methods below run on WebKit's main thread.
@@ -205,7 +207,13 @@ int brix_choose_download_folder(const char *bookmarkPath) {
         }
         NSData *bookmark = [panel.URL bookmarkDataWithOptions:NSURLBookmarkCreationWithSecurityScope
             includingResourceValuesForKeys:nil relativeToURL:nil error:nil];
-        return bookmark && [bookmark writeToURL:fileURL(bookmarkPath) atomically:YES] ? 1 : -1;
+        NSURL *target = fileURL(bookmarkPath);
+        if (!bookmark || ![bookmark writeToURL:target atomically:YES]) return -1;
+        // A second copy survives an interrupted replacement or damaged primary.
+        [bookmark writeToURL:[target URLByAppendingPathExtension:@"backup"] atomically:YES];
+        [[NSFileManager defaultManager] setAttributes:@{NSFilePosixPermissions: @0600} ofItemAtPath:target.path error:nil];
+        [[NSFileManager defaultManager] setAttributes:@{NSFilePosixPermissions: @0600} ofItemAtPath:[target.path stringByAppendingString:@".backup"] error:nil];
+        return 1;
     }
 }
 
@@ -213,29 +221,37 @@ int brix_choose_download_folder(const char *bookmarkPath) {
 char *brix_download_folder(const char *bookmarkPath, void **scope) {
     @autoreleasepool {
         NSURL *bookmarkURL = fileURL(bookmarkPath);
-        NSError *error = nil;
-        NSData *bookmark = [NSData dataWithContentsOfURL:bookmarkURL options:0 error:&error];
-        NSURL *folder;
-        if (bookmark) {
+        NSURL *backupURL = [bookmarkURL URLByAppendingPathExtension:@"backup"];
+        NSFileManager *manager = [NSFileManager defaultManager];
+        BOOL selected = [manager fileExistsAtPath:bookmarkURL.path] || [manager fileExistsAtPath:backupURL.path];
+        for (NSURL *candidate in @[bookmarkURL, backupURL]) {
+            NSData *bookmark = [NSData dataWithContentsOfURL:candidate];
+            if (!bookmark) continue;
             BOOL stale = NO;
-            folder = [NSURL URLByResolvingBookmarkData:bookmark options:NSURLBookmarkResolutionWithSecurityScope
+            NSURL *folder = [NSURL URLByResolvingBookmarkData:bookmark options:NSURLBookmarkResolutionWithSecurityScope | NSURLBookmarkResolutionWithoutUI
                 relativeToURL:nil bookmarkDataIsStale:&stale error:nil];
-            if (![folder startAccessingSecurityScopedResource]) {
-                return NULL;
-            }
+            if (!folder || ![folder startAccessingSecurityScopedResource]) continue;
             if (stale) {
                 NSData *renewed = [folder bookmarkDataWithOptions:NSURLBookmarkCreationWithSecurityScope
                     includingResourceValuesForKeys:nil relativeToURL:nil error:nil];
-                [renewed writeToURL:bookmarkURL atomically:YES];
+                if (renewed) bookmark = renewed;
             }
+            [bookmark writeToURL:bookmarkURL atomically:YES];
+            [bookmark writeToURL:backupURL atomically:YES];
+            [manager setAttributes:@{NSFilePosixPermissions: @0600} ofItemAtPath:bookmarkURL.path error:nil];
+            [manager setAttributes:@{NSFilePosixPermissions: @0600} ofItemAtPath:backupURL.path error:nil];
             *scope = (__bridge_retained void *)folder;
-        } else {
-            if (error.code != NSFileReadNoSuchFileError) {
-                return NULL;
-            }
-            folder = [[NSFileManager defaultManager] URLForDirectory:NSDownloadsDirectory
-                inDomain:NSUserDomainMask appropriateForURL:nil create:NO error:nil];
+            const char *path = folder.fileSystemRepresentation;
+            return path ? strdup(path) : NULL;
         }
+        // An inaccessible custom choice is never silently replaced by default.
+        if (selected) return NULL;
+        // NSDownloadsDirectory resolves inside the sandbox container on macOS.
+        // The Downloads entitlement covers the actual account's Downloads.
+        struct passwd account, *found = NULL;
+        char buffer[16384];
+        if (getpwuid_r(getuid(), &account, buffer, sizeof(buffer), &found) != 0 || !found || !account.pw_dir) return NULL;
+        NSURL *folder = [NSURL fileURLWithPath:[[NSString stringWithUTF8String:account.pw_dir] stringByAppendingPathComponent:@"Downloads"] isDirectory:YES];
         const char *path = folder.fileSystemRepresentation;
         return path ? strdup(path) : NULL;
     }

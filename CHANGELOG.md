@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5 — 2026-12-19
+
+- Reduced the tab and address rows by 20 px in total, including matching native page bounds.
+- Corrected the default Downloads location; added a backup for custom folder permissions and a renewal notice instead of silently changing a saved destination.
+- Added first-launch Turkish/English language selection and terms, with a local versioned acceptance record.
+- Added separate, optional error reporting with limited codes, no raw messages or browsing data, a bounded outbox, and 30-day server retention.
+- Added an owner-only error view alongside the Console statistics. Console deployment is managed separately.
+
 ## 0.2.4 — 2026-12-19
 
 - Made the bookmarks bar thinner, with a soft sage background and its separator below the band.

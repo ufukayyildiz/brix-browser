@@ -117,6 +117,7 @@
             <button id="choose-download-folder" class="settings-button" data-i18n="chooseFolder">Klasör seç</button>
             <button id="reset-download-folder" class="settings-button" data-i18n="resetFolder">Varsayılana dön</button>
           </div>
+          <p id="download-folder-warning" role="status" data-i18n="folderPermissionRequired" hidden>Seçtiğin klasörün erişim izni yenilenmeli. Klasörü tekrar seç; farklı bir klasöre otomatik geçilmez.</p>
           <h3 data-i18n="recentDownloads">Bu oturumdaki indirmeler</h3>
           <ul id="download-list" aria-live="polite"></ul>
         </section>
@@ -132,11 +133,14 @@
           <p id="security-update-note"></p>
           <div class="preference-row"><div><h4><label for="share-usage" data-i18n="shareUsage">Kullanım istatistiklerine katkı sağla</label></h4><p data-i18n="shareUsageHint">İsteğe bağlıdır ve başlangıçta kapalıdır. Yalnızca rastgele kurulum kodu, sürüm, platform, mimari ve dağıtım kanalı gönderilir. Şifre, geçmiş, adres, sayfa içeriği ve çerez gönderilmez. Kapatınca bu cihazdaki kod silinir.</p></div><label class="switch"><input id="share-usage" type="checkbox" aria-label="Kullanım istatistiklerine katkı sağla" data-i18n-aria-label="shareUsage"><span></span></label></div>
           <p data-i18n="usageRetention">Kurulum bildirimleri 90 gün tutulur. İndirme ve güncelleme istekleri ayrıca toplu sayılır; bu toplamlar 365 gün saklanır.</p>
+          <div class="preference-row"><div><h4><label for="share-diagnostics" data-i18n="shareDiagnostics">Hata bildirimlerine katkı sağla</label></h4><p data-i18n="diagnosticsHint">İsteğe bağlıdır ve başlangıçta kapalıdır. Ham mesaj, şifre, geçmiş, URL ve dosya yolu gönderilmez. Raporlar 30 gün saklanır.</p></div><label class="switch"><input id="share-diagnostics" type="checkbox" data-i18n-aria-label="shareDiagnostics"><span></span></label></div>
+          <button id="show-terms" class="settings-button" data-i18n="termsTitle">Kullanım koşulları</button>
           <button id="privacy-policy" class="settings-button" data-i18n="openPrivacy">Gizlilik politikasını aç ↗</button>
         </section>
       </div>
       <div class="settings-footer"><span><i></i><span data-i18n="autoSave">Değişiklikler otomatik kaydedilir</span></span><span id="settings-version">Brix Browser</span></div>
     </aside>
     <div id="error" role="alert" hidden></div>
+    <section id="onboarding" role="dialog" aria-modal="true" aria-label="Brix Browser kurulumu" data-i18n-aria-label="setupTitle" hidden></section>
   </body>
 </html>

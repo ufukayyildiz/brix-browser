@@ -3,7 +3,7 @@
 ## Supported versions
 
 Security fixes are provided for the latest stable Brix Browser release only.
-The current stable release is **0.2.4**. Update older installations before
+The current stable release is **0.2.5**. Update older installations before
 reporting an issue that may already be fixed. Preview builds and older
 releases do not receive separate security backports.
 

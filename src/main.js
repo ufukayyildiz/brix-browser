@@ -10,6 +10,7 @@ import { favoriteUrl, filterFavorites } from './favorites-ui.js';
 import { attachFavoritesBar } from './favorites-bar.js';
 import { createFavoriteIcons } from './favorite-icons.js';
 import { attachFavoriteEditor } from './favorites-editor.js';
+import { attachSetup } from './setup.js';
 import { applyTranslations, localizeError, preferredLanguage, translate } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,6 +32,18 @@ let downloadRequest = 0;
 let updateResult = null;
 const t = (key, variables) => translate(language, key, variables);
 applyTranslations(document, language);
+const setup = attachSetup({ root: $('onboarding'), text: t, onLanguage: next => { language = next; applyTranslations(document, language); }, onComplete: async request => {
+  await invoke('complete_setup', request); appInfo.setupRequired = false; appInfo.diagnosticsEnabled = request.diagnostics;
+}, onError: error => showError(error, false) });
+function reportDiagnostic(code) { if (appInfo?.diagnosticsEnabled && window.__TAURI_INTERNALS__) void invoke('report_error', { code }).catch(() => {}); }
+function diagnosticCode(error) {
+  if (error === 'error.downloadFolder') return 'download_folder';
+  if (['error.updateClient','error.updateConnection','error.updateOrigin'].includes(error)) return 'update_failed';
+  if (error === 'error.navigationFailed') return 'navigation_failed';
+  return 'unexpected';
+}
+window.addEventListener('error', () => reportDiagnostic('interface_failed'));
+window.addEventListener('unhandledrejection', () => reportDiagnostic('interface_failed'));
 const createFavoriteIcon = createFavoriteIcons(url => window.__TAURI_INTERNALS__ ? invoke('favorite_icon', { url }) : null);
 const favoriteEditor = attachFavoriteEditor({
   form: $('favorite-editor'), text: t, onError: showError,
@@ -137,6 +150,7 @@ function renderHistory() {
 
 function renderDownloads() {
   $('download-folder').textContent = downloads.folder || t('unavailableFolder');
+  $('download-folder-warning').hidden = !downloads.folderPermissionRequired;
   const active = downloads.entries.filter((entry) => entry.status === 'active').length;
   $('downloads-toggle').textContent = active ? `↓ ${active}` : '↓';
   const rows = downloads.entries.map((entry) => {
@@ -205,7 +219,8 @@ function selectSettingsTab(name) {
   $('favorites-toggle').setAttribute('aria-expanded', String(settingsOpen && name === 'favorites'));
 }
 
-function showError(error) {
+function showError(error, report = true) {
+  if (report) reportDiagnostic(diagnosticCode(error));
   $('error').textContent = localizeError(language, error);
   $('error').hidden = false;
   clearTimeout(errorTimer);
@@ -216,7 +231,7 @@ async function command(name, args = {}) {
   try { const result = await invoke('browser_command', { request: { action: name, ...args } });
     if (result) render(result);
     return result; }
-  catch (error) { showError(error); return null; }
+  catch (error) { showError(error, false); return null; }
 }
 
 function render(snapshot) {
@@ -313,6 +328,7 @@ async function setSettings(open, closeFavorites = true) {
 }
 
 function showAppInfo(info) {
+  $('share-diagnostics').checked = info.diagnosticsEnabled === true;
   const appStore = info.distribution === 'appstore';
   $('app-version').textContent = `v${info.version}`;
   $('share-usage').checked = Boolean(info.usageEnabled);
@@ -445,6 +461,13 @@ $('share-usage').onchange = async () => {
   } catch (error) { control.checked = Boolean(appInfo?.usageEnabled); showError(error); }
   finally { usageBusy = false; control.disabled = false; }
 };
+$('share-diagnostics').onchange = async event => {
+  const control = event.target; control.disabled = true;
+  try { appInfo.diagnosticsEnabled = await invoke('set_diagnostics', { enabled: control.checked }); }
+  catch (error) { showError(error, false); }
+  finally { control.checked = Boolean(appInfo?.diagnosticsEnabled); control.disabled = false; }
+};
+$('show-terms').onclick = async () => { await setup.open(language, { readOnly: true }); $('show-terms').focus(); };
 $('privacy-policy').onclick = async () => {
   await setSettings(false);
   const privacy = 'https://brixyazilim.com/tools/brix-browser/privacy';
@@ -452,6 +475,7 @@ $('privacy-policy').onclick = async () => {
 };
 for (const button of document.querySelectorAll('[data-url]')) button.onclick = () => navigate(button.dataset.url);
 document.onkeydown = (event) => {
+  if (!$('onboarding').hidden) return;
   if (!settingsOpen) return;
   if (event.key === 'Escape') { event.preventDefault(); setSettings(false); }
   if (event.key === 'Tab') {
@@ -475,10 +499,11 @@ async function boot() {
     return;
   }
   appInfo = await invoke('app_info');
+  if (appInfo.setupRequired) await setup.open(language);
   showAppInfo(appInfo);
   await listen('browser-state', ({ payload }) => render(payload));
   await listen('focus-address', async () => { await favoritesBar.close(); addressBar.focusAndSelect(); });
-  await listen('browser-error', ({ payload }) => showError(payload));
+  await listen('browser-error', ({ payload }) => showError(payload, false));
   await listen('downloads-changed', () => refreshDownloads().catch(showError));
   await refreshDownloads();
   const snapshot = await command('get_state');

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod downloads;
+mod diagnostics;
 mod favorites;
 mod favorite_icons;
 mod language;
@@ -25,7 +26,7 @@ use tauri::{
     AppHandle, Emitter, Manager, Webview, WebviewUrl,
 };
 
-const CHROME_HEIGHT: f64 = 108.0;
+const CHROME_HEIGHT: f64 = 88.0;
 const FAVORITES_BAR_HEIGHT: f64 = 26.0;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -158,6 +159,10 @@ fn snapshot(app: &AppHandle) -> Browser {
 }
 fn notify(app: &AppHandle) {
     let _ = app.emit_to("main", "browser-state", public_snapshot(snapshot(app), app.state::<Store>().system_language));
+}
+fn emit_error(app: &AppHandle, error: &str) {
+    diagnostics::capture(app, diagnostics::classify(error), diagnostics::Source::Native);
+    let _ = app.emit_to("main", "browser-error", error);
 }
 fn persist(app: &AppHandle) -> Result<(), String> {
     let path = storage::root(app)?;
@@ -361,7 +366,7 @@ async fn settle_navigation(app: &AppHandle) {
                     failed = true;
                 }
             });
-            if failed { let _ = app.emit_to("main", "browser-error", "error.navigationFailed"); }
+            if failed { emit_error(app, "error.navigationFailed"); }
         }
     }
 }
@@ -702,6 +707,7 @@ async fn new_tab(app: &AppHandle, url: Option<String>) -> Result<(), String> {
 }
 
 async fn perform(app: &AppHandle, action: Action) -> Result<Browser, String> {
+    if diagnostics::required(app) && !matches!(&action, Action::SetLanguage { .. }) { return Err("error.setupRequired".into()); }
     let store = app.state::<Store>();
     let _gate = store.gate.lock().await;
     let active = snapshot(app).active;
@@ -882,7 +888,7 @@ async fn browser_command(
     if !trusted_chrome(&webview) {
         return Err("error.commandDenied".into());
     }
-    let result = perform(&app, request).await?;
+    let result = perform(&app, request).await.map_err(|error| { diagnostics::capture(&app, diagnostics::classify(&error), diagnostics::Source::Native); error })?;
     // Runtime fields must be sent to the chrome, but never restored from disk.
     Ok(public_snapshot(result, app.state::<Store>().system_language))
 }
@@ -992,7 +998,7 @@ fn app_info(app: AppHandle, webview: Webview) -> Result<serde_json::Value, Strin
         return Err("error.denied".into());
     }
     Ok(
-        serde_json::json!({ "version": app.package_info().version.to_string(), "platform": std::env::consts::OS, "arch": std::env::consts::ARCH, "automaticUpdates": native_updater::available(), "usageEnabled": usage::enabled(&app), "distribution": if cfg!(brix_app_store) { "appstore" } else { "direct" } }),
+        serde_json::json!({ "version": app.package_info().version.to_string(), "platform": std::env::consts::OS, "arch": std::env::consts::ARCH, "automaticUpdates": native_updater::available(), "usageEnabled": usage::enabled(&app), "diagnosticsEnabled": diagnostics::enabled(&app), "setupRequired": diagnostics::required(&app), "termsVersion": diagnostics::TERMS_VERSION, "distribution": if cfg!(brix_app_store) { "appstore" } else { "direct" } }),
     )
 }
 
@@ -1074,6 +1080,9 @@ fn main() {
     builder
         .invoke_handler(tauri::generate_handler![
             browser_command,
+            diagnostics::report_error,
+            diagnostics::set_diagnostics,
+            diagnostics::complete_setup,
             favorite_icons::favorite_icon,
             downloads::download_state,
             downloads::set_download_folder,
@@ -1087,6 +1096,7 @@ fn main() {
             // is missing; no fallback to the user's real home directory.
             storage::root(app.handle()).map_err(std::io::Error::other)?;
             usage::init(app.handle());
+            diagnostics::init(app.handle());
             let browser = load(app.handle());
             let system_language = language::system_language();
             let display_language = browser.settings.language.resolve(system_language);
@@ -1142,8 +1152,8 @@ fn main() {
                     for label in downloads::oversized_views(&app) {
                         if let Some(tab) = snapshot(&app).tabs.iter().find(|tab| tab.label.as_deref() == Some(&label)) {
                             match suspend(&app, &tab.id, true).await {
-                                Ok(()) => { let _ = app.emit_to("main", "browser-error", "error.downloadSize"); },
-                                Err(error) => { let _ = app.emit_to("main", "browser-error", error); },
+                                Ok(()) => { emit_error(&app, "error.downloadSize"); },
+                                Err(error) => { emit_error(&app, &error); },
                             }
                         }
                     }
@@ -1151,7 +1161,7 @@ fn main() {
                     if ticks == 15 {
                         ticks = 0;
                         if let Err(error) = enforce(&app, false).await.and_then(|_| persist(&app)) {
-                            let _ = app.emit_to("main", "browser-error", error);
+                            emit_error(&app, &error);
                         }
                         notify(&app);
                     }
@@ -1197,7 +1207,7 @@ fn main() {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(error) = perform(&app, action).await {
-                    let _ = app.emit_to("main", "browser-error", error);
+                    emit_error(&app, &error);
                 }
             });
         })
@@ -1207,6 +1217,7 @@ fn main() {
             if matches!(event, tauri::RunEvent::Ready) {
                 native_updater::start();
                 usage::start(app.clone());
+                diagnostics::start(app.clone());
             }
             if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
                 let _ = persist(app);
@@ -1222,13 +1233,13 @@ mod tests {
     fn favorites_bar_preference_survives_restart_and_controls_native_page_bounds() {
         let legacy: Settings = serde_json::from_str("{}").unwrap();
         assert!(legacy.show_favorites_bar);
-        assert_eq!(chrome_height(&legacy), 134.0);
+        assert_eq!(chrome_height(&legacy), 114.0);
         let mut browser = Browser::default();
         browser.settings.show_favorites_bar = false;
         let saved = serde_json::to_vec(&disk_state(&browser)).unwrap();
         let loaded = normalize_loaded(serde_json::from_slice(&saved).unwrap());
         assert!(!loaded.settings.show_favorites_bar);
-        assert_eq!(chrome_height(&loaded.settings), 108.0);
+        assert_eq!(chrome_height(&loaded.settings), 88.0);
     }
 
     #[test]

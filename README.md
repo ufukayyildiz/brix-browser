@@ -61,6 +61,8 @@ The download page reads the release service at request time, so it follows the p
 ## Your data and permissions
 
 - No Brix account is required. History, bookmarks, preferences and WebKit site data stay on your Mac. They are not synced to Brix servers.
+- First launch asks for Turkish or English and presents the [Turkish](docs/legal/TERMS.tr.md) or [English](docs/legal/TERMS.en.md) terms. The selected language and versioned acceptance stay on this Mac. You can read the terms again in Settings → Security.
+- Optional error reporting is separate from usage statistics and off by default. It sends only limited error codes and technical version details, occurrence counts, minute-rounded times and random per-report IDs. It never sends raw error messages, browsing URLs, passwords or file paths. Reports expire after 30 days; the local outbox is capped at 100 reports and seven days. Settings → Security can stop reporting and clear pending reports. Network failures and crashes mean this is not a complete record of every error.
 - Visible bookmark icons are requested directly from the saved site's HTTPS `/favicon.ico`, without browser cookies, authorization headers or a page referrer. No third-party favicon service is used. Requests do not follow redirects; small PNG/ICO images are cached in memory, with a letter fallback when unavailable.
 - The Mac application uses **App Sandbox**. Downloads are staged inside its container, then exported to Downloads or a folder you explicitly select.
 - The application does not read website password/form fields. Websites still receive the information you enter into their own forms; HTTPS does not prove that a website is trustworthy.

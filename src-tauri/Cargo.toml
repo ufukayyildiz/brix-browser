@@ -1,6 +1,6 @@
 [package]
 name = "brix-browser"
-version = "0.2.4"
+version = "0.2.5"
 description = "A small system-webview browser with sleeping tabs"
 authors = ["Brix"]
 license = "MIT"

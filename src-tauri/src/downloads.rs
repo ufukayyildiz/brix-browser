@@ -167,7 +167,7 @@ pub fn requested(view: &Webview, url: &tauri::Url, destination: &mut PathBuf) ->
     let mut state = downloads.0.lock().unwrap();
     let requested_at = Instant::now();
     if let Err(error) = admission(&mut state, view.label(), requested_at) {
-        let _ = app.emit_to("main", "browser-error", error);
+        super::emit_error(&app, &error);
         return false;
     }
     if state
@@ -181,7 +181,7 @@ pub fn requested(view: &Webview, url: &tauri::Url, destination: &mut PathBuf) ->
     let (name, folder, staging) = match prepare() {
         Ok(prepared) => prepared,
         Err(error) => {
-            let _ = app.emit_to("main", "browser-error", error);
+            super::emit_error(&app, &error);
             return false;
         }
     };
@@ -235,11 +235,13 @@ fn complete(app: &AppHandle, transfer: Transfer, success: bool) {
     } = transfer;
     let source = staging.join(&entry.name);
     entry.status = if !success || !source.is_file() || exceeds_size(&source) {
+        super::diagnostics::capture(app, super::diagnostics::Code::DownloadFailed, super::diagnostics::Source::Native);
         Status::Failed
     } else if let Ok(name) = save_file(&source, &folder.path, &entry.name) {
         entry.name = name;
         Status::Complete
     } else {
+        super::diagnostics::capture(app, super::diagnostics::Code::DownloadFolder, super::diagnostics::Source::Native);
         entry.folder = staging.clone();
         Status::KeptPrivately
     };
@@ -326,8 +328,10 @@ pub fn cancel_view(app: &AppHandle, label: &str) {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DownloadState {
     folder: Option<PathBuf>,
+    folder_permission_required: bool,
     entries: Vec<Entry>,
 }
 
@@ -336,7 +340,12 @@ pub fn download_state(app: AppHandle, webview: Webview) -> Result<DownloadState,
     if !super::trusted_chrome(&webview) {
         return Err("error.commandDenied".into());
     }
-    let folder = Folder::resolve(&app).ok().map(|folder| folder.path.clone());
+    let resolved = Folder::resolve(&app);
+    let folder_permission_required = resolved.is_err();
+    let folder = resolved.ok().map(|folder| folder.path.clone()).or_else(|| {
+        super::storage::root(&app).ok().and_then(|root| fs::read(root.join("download-folder.json")).ok())
+            .and_then(|bytes| serde_json::from_slice::<PathBuf>(&bytes).ok())
+    });
     let downloads = app.state::<Downloads>();
     let state = downloads.0.lock().unwrap();
     let mut entries: Vec<_> = state
@@ -346,7 +355,7 @@ pub fn download_state(app: AppHandle, webview: Webview) -> Result<DownloadState,
         .chain(state.recent.iter().cloned())
         .collect();
     entries.sort_unstable_by_key(|entry| std::cmp::Reverse(entry.id));
-    Ok(DownloadState { folder, entries })
+    Ok(DownloadState { folder, folder_permission_required, entries })
 }
 
 #[tauri::command]
@@ -363,11 +372,13 @@ pub async fn set_download_folder(
         let root = super::storage::root(&app)?;
         let path = root.join("download-folder.bookmark");
         if reset {
-            return match fs::remove_file(path) {
-                Ok(()) => Ok(()),
-                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-                Err(_) => Err("error.downloadFolder".into()),
-            };
+            for name in ["download-folder.bookmark", "download-folder.bookmark.backup", "download-folder.json"] {
+                match fs::remove_file(root.join(name)) {
+                    Ok(()) => {}, Err(error) if error.kind() == io::ErrorKind::NotFound => {},
+                    Err(_) => return Err("error.downloadFolder".into()),
+                }
+            }
+            return Ok(());
         }
         fs::create_dir_all(root).map_err(|e| e.to_string())?;
         let path = native::cstring(&path)?;
@@ -377,7 +388,15 @@ pub async fn set_download_folder(
         })
         .map_err(|e| e.to_string())?;
         return match receive.await {
-            Ok(0 | 1) => Ok(()),
+            Ok(0) => Ok(()),
+            Ok(1) => {
+                let folder = Folder::resolve(&app)?;
+                let root = super::storage::root(&app)?;
+                let path = root.join("download-folder.json");
+                fs::write(&path, serde_json::to_vec(&folder.path).map_err(|_| "error.downloadFolder")?).map_err(|_| "error.downloadFolder")?;
+                #[cfg(unix)] { use std::os::unix::fs::PermissionsExt; fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(|_| "error.downloadFolder")?; }
+                Ok(())
+            },
             _ => Err("error.downloadFolder".into()),
         };
     }
@@ -395,8 +414,11 @@ impl Folder {
     fn resolve(app: &AppHandle) -> Result<Self, String> {
         #[cfg(target_os = "macos")]
         {
-            let bookmark =
-                native::cstring(&super::storage::root(app)?.join("download-folder.bookmark"))?;
+            let root = super::storage::root(app)?;
+            if root.join("download-folder.json").exists() && !root.join("download-folder.bookmark").exists() && !root.join("download-folder.bookmark.backup").exists() {
+                return Err("error.downloadFolder".into());
+            }
+            let bookmark = native::cstring(&root.join("download-folder.bookmark"))?;
             return native::resolve(&bookmark);
         }
         #[cfg(not(target_os = "macos"))]
