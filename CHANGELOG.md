@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6 — 2026-12-20
+
+- Updated Tauri and the desktop CLI to 2.13.1, tauri-build to 2.8.1, Vite to 8.4.4 and setup-node to 7.2.0.
+- Resolved overlapping npm lockfile updates and retained the previous browser compilation targets for macOS WebKit compatibility.
+- Raised the development Node requirement to 22.12 or newer.
+- Packaged the merged dependency updates for the signed macOS direct-download and in-app update channels.
+
 ## 0.2.5 — 2026-12-19
 
 - Reduced the tab and address rows by 20 px in total, including matching native page bounds.
