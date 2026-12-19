@@ -67,7 +67,7 @@ static BOOL downloadURL(NSURL *url) {
     BrixNavigationGuard *owner = self.owner;
     // No staging directory, destination or Rust transfer exists before approval.
     if (!original || !owner || owner.draining || !downloadURL(response.URL)) { completion(nil); return; }
-    [owner requestApprovalForName:name host:response.URL.host completion:^(BOOL allowed) {
+    [owner requestApprovalForName:name host:response.URL.host ?: download.webView.URL.host completion:^(BOOL allowed) {
         if (!allowed || owner.draining || !self.owner) { completion(nil); return; }
         [original download:download decideDestinationUsingResponse:response suggestedFilename:name
             completionHandler:^(NSURL *destination) {
@@ -149,7 +149,8 @@ static BOOL downloadURL(NSURL *url) {
 
 int brix_install_download_guard(void *pointer, int turkish) {
     WKWebView *view = (__bridge WKWebView *)pointer;
-    if (objc_getAssociatedObject(view, &navigationGuardKey)) return 1;
+    BrixNavigationGuard *existing = objc_getAssociatedObject(view, &navigationGuardKey);
+    if (existing) { existing.turkish = turkish != 0; return 1; }
     if (!view.navigationDelegate) return 0;
     BrixNavigationGuard *guard = [BrixNavigationGuard new];
     guard.original = view.navigationDelegate;

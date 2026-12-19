@@ -833,6 +833,11 @@ async fn perform(app: &AppHandle, action: Action) -> Result<Browser, String> {
             receive.await.map_err(|error| error.to_string())?
                 .map_err(|error| error.to_string())?;
             store.browser.lock().unwrap().settings.language = language;
+            for tab in snapshot(app).tabs {
+                if let Some(view) = tab.label.and_then(|label| app.get_webview(&label)) {
+                    downloads::install_guard(&view).await?;
+                }
+            }
         }
         Action::SetFavoritesBar { visible } => {
             store.browser.lock().unwrap().settings.show_favorites_bar = visible;

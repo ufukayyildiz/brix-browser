@@ -100,6 +100,12 @@ static void unitChecks(void) {
 }
 - (void)next {
     if (self.index == 4) { [self finish]; return; }
+    if (self.index == 3 && !NSApp.isActive) {
+        self.window.title = @"Brix Download Check — waiting for foreground";
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [self next]; });
+        return;
+    }
+    self.window.title = @"Brix Download Functional Check";
     NSUInteger index = self.index;
     BOOL allowed = index == 1 || index == 2;
     self.guard = [TestGuard new]; ((TestGuard *)self.guard).allow = allowed; self.guard.view = self.view;
@@ -127,6 +133,7 @@ static void unitChecks(void) {
         check(brix_install_download_guard((__bridge void *)self.view, 0), @"production guard installs");
         self.guard = objc_getAssociatedObject(self.view, &navigationGuardKey);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            NSLog(@"Native sheet state: active=%d hidden=%d window=%@ attached=%@ approval=%@ destinations=%lu", NSApp.isActive, self.view.hiddenOrHasHiddenAncestor, self.view.window, self.view.window.attachedSheet, self.guard.approval, (unsigned long)self.receiver.destinations);
             check(self.guard.approval.window.sheetParent != nil, @"real approval sheet displayed before file admission");
             check(self.receiver.destinations == 0, @"sheet waits without a destination");
             check([self.guard.approval.buttons[0].title isEqualToString:@"Cancel"], @"safe default action is Cancel");
@@ -159,6 +166,7 @@ static void unitChecks(void) {
     [self.window makeKeyAndOrderFront:nil];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [NSApp activateIgnoringOtherApps:YES];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 180 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ NSLog(@"Runtime checks timed out waiting for foreground"); exit(2); });
     [self next];
 }
 @end

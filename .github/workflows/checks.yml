@@ -30,6 +30,9 @@ jobs:
         run: npm run macos:updater:prepare
       - run: npm test
       - run: npm run build
+      - name: Native Mac download policy checks
+        if: runner.os == 'macOS'
+        run: sh scripts/test-macos-downloads.sh
       - if: runner.os == 'Linux'
         run: npm audit --audit-level=low
       - if: runner.os == 'Linux'

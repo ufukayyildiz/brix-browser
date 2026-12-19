@@ -18,7 +18,8 @@ pathlib.Path(sys.argv[2]).write_bytes(plistlib.dumps({'com.apple.security.app-sa
 PY
 codesign --force --sign "${APPLE_SIGNING_IDENTITY:--}" --options runtime --entitlements "$build/entitlements.plist" "$app"
 codesign --verify --deep --strict "$app"
-open -W -n "$app" --args "$1"
+open -W -n --stdout "$build/stdout.log" --stderr "$build/stderr.log" "$app" --args "$1"
+cat "$build/stdout.log" "$build/stderr.log"
 result="$HOME/Library/Containers/com.brix.browser.downloadcheck/Data/Library/Application Support/com.brix.browser.downloadcheck/results.json"
 python3 - "$result" <<'PY'
 import json,pathlib,sys
