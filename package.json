@@ -1,0 +1,24 @@
+{
+  "name": "brix-browser",
+  "private": true,
+  "license": "MIT",
+  "version": "0.2.2",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build": "vite build",
+    "test": "node --experimental-strip-types --test tests/*.test.js",
+    "tauri": "tauri",
+    "app:dev": "tauri dev",
+    "app:build": "node scripts/build-desktop.mjs",
+    "macos:updater:prepare": "node scripts/prepare-macos-updater.mjs",
+    "app:build:store": "node scripts/build-appstore.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "vite": "^6.0.0"
+  }
+}

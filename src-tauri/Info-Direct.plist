@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Settings for the direct macOS distribution channel. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array><string>en</string><string>tr</string></array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<false/>
+	</dict>
+	<key>SUAllowsAutomaticUpdates</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://brix-browser-updates.devfox.workers.dev/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>WOFNuSoT+uAeMaoCqCc9nVhYP/fonJm2feXrpq3OU8E=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>43200</integer>
+	<key>SUSendProfileInfo</key>
+	<false/>
+	<key>SUShowReleaseNotes</key>
+	<false/>
+</dict>
+</plist>

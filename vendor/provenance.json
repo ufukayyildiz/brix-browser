@@ -1,0 +1,12 @@
+{
+  "serde_with": {
+    "version": "3.25.0",
+    "registry_checksum": "56cb1ca7c93ae63d6439b5250f6b6b040f7e121f32e5dd2f5d523dd4149b3204",
+    "source": "https://crates.io/api/v1/crates/serde_with/3.25.0/download"
+  },
+  "tauri-plugin-single-instance": {
+    "version": "2.5.5",
+    "registry_checksum": "726b6da0dd5bd1344f84f4108a622c07d01923baacb5c803a605189672c5352f",
+    "source": "https://crates.io/api/v1/crates/tauri-plugin-single-instance/2.5.5/download"
+  }
+}

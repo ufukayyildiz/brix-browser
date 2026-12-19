@@ -1,0 +1,96 @@
+name: Desktop packages
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            arch: aarch64
+            bundles: app
+          - platform: macos-latest
+            target: x86_64-apple-darwin
+            arch: x86_64
+            bundles: app
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+          - platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: npm ci
+      - name: Prepare pinned Mac updater framework
+        if: runner.os == 'macOS'
+        run: npm run macos:updater:prepare
+      - run: npm test
+      - run: npm run build
+      - name: Rust tests
+        env:
+          DYLD_FRAMEWORK_PATH: ${{ github.workspace }}/vendor/sparkle
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build packages and create a draft release
+        id: tauri
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          tauriScript: node scripts/build-desktop.mjs
+          uploadUpdaterJson: false
+          tagName: v__VERSION__
+          releaseName: Brix Browser v__VERSION__
+          releaseBody: 'Download the package for your system. Preview builds without signing credentials may show operating system security prompts.'
+          releaseDraft: true
+          prerelease: false
+          args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+      - name: Mac disk image and update archive
+        if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          app="src-tauri/target/${{ matrix.target }}/release/bundle/macos/Brix Browser.app"
+          sh scripts/package-macos-auto.sh "$app"
+          sh scripts/package-macos.sh "$app"
+          for dmg in src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg; do
+            if [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+              sh scripts/notarize-macos.sh "$dmg"
+            fi
+          done
+          version=$(node -p "require('./package.json').version")
+          gh release upload "v$version" src-tauri/target/${{ matrix.target }}/release/bundle/updater/*.app.zip src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg --clobber

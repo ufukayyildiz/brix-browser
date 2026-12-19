@@ -1,0 +1,49 @@
+name: Source checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: source-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          cache-on-failure: "true"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
+      - run: npm ci
+      - if: runner.os == 'macOS'
+        run: npm run macos:updater:prepare
+      - run: npm test
+      - run: npm run build
+      - if: runner.os == 'Linux'
+        run: npm audit --audit-level=low
+      - if: runner.os == 'Linux'
+        run: cargo install cargo-audit --version 0.23.0 --locked && cargo audit --file src-tauri/Cargo.lock --deny warnings
+      - name: Rust tests
+        env:
+          DYLD_FRAMEWORK_PATH: ${{ github.workspace }}/vendor/sparkle
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Linux single-instance lifecycle
+        if: runner.os == 'Linux'
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target
+        run: |
+          cp src-tauri/Cargo.lock vendor/tauri-plugin-single-instance/Cargo.lock
+          cargo update --workspace --manifest-path vendor/tauri-plugin-single-instance/Cargo.toml --config 'patch.crates-io.serde_with.path="vendor/serde_with"'
+          dbus-run-session -- cargo test --locked --manifest-path vendor/tauri-plugin-single-instance/Cargo.toml --config 'patch.crates-io.serde_with.path="vendor/serde_with"' --test instance_lock -- --ignored
+          dbus-run-session -- cargo test --locked --manifest-path vendor/tauri-plugin-single-instance/Cargo.toml --config 'patch.crates-io.serde_with.path="vendor/serde_with"' --test dbus_errors -- --ignored

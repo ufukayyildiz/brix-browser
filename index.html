@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Brix Browser</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body data-favorites-bar="true">
+    <header id="chrome">
+      <div class="tab-bar">
+        <span class="brand" aria-label="Brix Browser">b<span>·</span></span>
+        <div id="tabs" role="tablist" aria-label="Sekmeler" data-i18n-aria-label="tabList"></div>
+        <button id="new-tab" class="icon" title="Yeni sekme (⌘/Ctrl+T)" data-i18n-title="newTabShortcut" aria-label="Yeni sekme" data-i18n-aria-label="newTab">+</button>
+        <span id="memory-status" class="memory"></span>
+      </div>
+      <div class="toolbar">
+        <button id="back" class="icon" aria-label="Geri" data-i18n-aria-label="back" title="Geri" data-i18n-title="back">←</button>
+        <button id="forward" class="icon" aria-label="İleri" data-i18n-aria-label="forward" title="İleri" data-i18n-title="forward">→</button>
+        <button id="reload" class="icon" aria-label="Yenile" data-i18n-aria-label="reload" title="Yenile (⌘/Ctrl+R)" data-i18n-title="reloadShortcut">↻</button>
+        <form id="address-form"><span id="connection" title="Bağlantı" data-i18n-title="connection">↗</span><input id="address" aria-label="Adres veya arama" data-i18n-aria-label="address" placeholder="Bir adres yaz veya internette ara" data-i18n-placeholder="addressPlaceholder" autocomplete="off" autocapitalize="off" spellcheck="false" /><button type="button" id="blocked-popup" aria-label="Engellenen açılır pencereyi aç" data-i18n-aria-label="openBlocked" hidden>↗ <span>1</span></button><button type="submit" class="go" aria-label="Adrese git" data-i18n-aria-label="goToAddress">↵</button></form>
+        <button id="favorite-page" class="icon" aria-label="Sık kullanılanlara ekle" title="Sık kullanılanlara ekle" aria-pressed="false" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg></button>
+        <button id="favorites-toggle" class="icon" aria-label="Sık kullanılanlar" data-i18n-aria-label="favorites" title="Sık kullanılanlar" data-i18n-title="favorites" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v17l-7-4-7 4Z"/></svg></button>
+        <button id="keep-awake" class="icon" aria-label="Bu sekmeyi uyanık tut" data-i18n-aria-label="keepAwake" aria-pressed="false" title="Bu sekmeyi uyanık tut (formlar, müzik ve görüşmeler için)" data-i18n-title="keepAwakeHint">☾</button>
+        <button id="downloads-toggle" class="icon" aria-label="İndirmeler" data-i18n-aria-label="downloads" title="İndirmeler" data-i18n-title="downloads" aria-expanded="false">↓</button>
+        <button id="settings-toggle" class="icon" aria-label="Bellek ayarları" data-i18n-aria-label="settingsButton" aria-expanded="false" title="Bellek ayarları" data-i18n-title="settingsButton">⚙</button>
+      </div>
+      <nav id="favorites-bar" aria-label="Sık kullanılanlar çubuğu" data-i18n-aria-label="favoritesBar" hidden>
+        <div id="favorites-bar-items"></div><span id="favorites-bar-empty"></span>
+        <button id="favorites-bar-more" class="icon favorites-more" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="favorites-overflow-menu" hidden>»</button>
+      </nav>
+      <div id="favorites-overflow-menu" role="menu" aria-label="Diğer sık kullanılanlar" data-i18n-aria-label="favoritesOverflow" hidden><div id="favorites-overflow-list" role="none"></div><button id="favorites-overflow-all" role="menuitem" tabindex="-1" type="button" data-i18n="allFavorites">Tümünü gör</button></div>
+      <div id="progress" hidden></div>
+    </header>
+    <div id="favorites-overflow-backdrop" hidden></div>
+    <main id="home">
+      <div class="home-content">
+        <div class="eyebrow"><span></span><span data-i18n="homeTagline">DAHA AZ YÜK. DAHA ÇOK ALAN.</span></div>
+        <h1><span data-i18n="homeFirst">İnternete bir</span><br /><em data-i18n="homeEmphasis">nefes alanı.</em></h1>
+        <p><span data-i18n="homeLead">Sadece ihtiyacın olanlar.</span><br /><span data-i18n="homeDetail">Bir adres, bir arama, yeni bir başlangıç.</span></p>
+        <form id="home-search"><span>⌕</span><input aria-label="İnternette ara veya adres gir" data-i18n-aria-label="homeSearch" placeholder="Nereye gitmek istersin?" data-i18n-placeholder="homePlaceholder" autocomplete="off" /><button type="submit" aria-label="Ara" data-i18n-aria-label="search">↗</button></form>
+        <div class="shortcuts"><button data-url="https://www.wikipedia.org">Wikipedia <span>↗</span></button><button data-url="https://github.com">GitHub <span>↗</span></button><button data-url="https://duckduckgo.com">DuckDuckGo <span>↗</span></button></div>
+        <section id="home-favorites" hidden aria-labelledby="home-favorites-title"><div class="home-favorites-heading"><h2 id="home-favorites-title" data-i18n="favorites">Sık kullanılanlar</h2><button id="all-favorites" data-i18n="allFavorites">Tümünü gör</button></div><div id="home-favorites-list"></div></section>
+      </div>
+      <footer><span class="footer-brand">brix <b>browser</b></span><span data-i18n="footer">Azla daha fazlası.</span></footer>
+    </main>
+    <div id="settings-backdrop" hidden></div>
+    <aside id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="settings-header">
+        <div><div class="settings-kicker">BRIX BROWSER</div><h2 id="settings-title" data-i18n="settings">Ayarlar</h2><p data-i18n="settingsIntro">Tarayıcın, senin ritminde.</p></div>
+        <button id="settings-close" class="settings-close" aria-label="Ayarları kapat" data-i18n-aria-label="closeSettings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+      </div>
+      <nav class="settings-tabs" role="tablist" aria-label="Ayarlar bölümleri" data-i18n-aria-label="settingsTabs">
+        <button id="settings-tab-general" role="tab" aria-selected="true" aria-controls="settings-general" data-settings-tab="general" data-i18n="general">Genel</button>
+        <button id="settings-tab-history" role="tab" aria-selected="false" aria-controls="settings-history" data-settings-tab="history" data-i18n="history">Geçmiş</button>
+        <button id="settings-tab-favorites" role="tab" aria-selected="false" aria-controls="settings-favorites" data-settings-tab="favorites" data-i18n="favorites">Sık kullanılanlar</button>
+        <button id="settings-tab-downloads" role="tab" aria-selected="false" aria-controls="settings-downloads" data-settings-tab="downloads" data-i18n="downloads">İndirmeler</button>
+        <button id="settings-tab-security" role="tab" aria-selected="false" aria-controls="settings-security" data-settings-tab="security" data-i18n="security">Güvenlik</button>
+      </nav>
+      <div class="settings-body">
+        <div id="settings-general" role="tabpanel" aria-labelledby="settings-tab-general">
+        <section class="language-section" aria-labelledby="language-title">
+          <div class="preference-row">
+            <div><h4 id="language-title"><label for="app-language" data-i18n="language">Uygulama dili</label></h4><p data-i18n="languageHint">Menülerin ve tarayıcı arayüzünün dili.</p></div>
+            <div class="select-wrap"><select id="app-language"><option value="system" data-i18n="systemLanguage">Sistem dili</option><option value="tr" lang="tr">Türkçe</option><option value="en" lang="en">English</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></div>
+          </div>
+        </section>
+        <section aria-labelledby="performance-title">
+          <div class="section-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1"/><circle cx="12" cy="12" r="4"/></svg><h3 id="performance-title" data-i18n="performance">Performans</h3><span data-i18n="lessResources">Daha az kaynak</span></div>
+          <div class="preference-row">
+            <div><h4 id="live-label" data-i18n="liveTabs">Açık tutulacak sekme</h4><p data-i18n="liveTabsHint">Diğer sekmeler ihtiyaç olduğunda yüklenir.</p></div>
+            <div id="max-live" class="segmented" role="radiogroup" aria-labelledby="live-label">
+              <label><input type="radio" name="max-live" value="1"/><span>1</span></label>
+              <label><input type="radio" name="max-live" value="2" checked/><span>2</span></label>
+              <label><input type="radio" name="max-live" value="3"/><span>3</span></label>
+              <label><input type="radio" name="max-live" value="5"/><span>5</span></label>
+              <label><input type="radio" name="max-live" value="8"/><span>8</span></label>
+            </div>
+          </div>
+          <div class="preference-row">
+            <div><h4><label for="sleep-minutes" data-i18n="sleepAfter">Uykuya geçiş süresi</label></h4><p data-i18n="sleepAfterHint">Arka planda kullanılmayan sekmeler için.</p></div>
+            <div class="select-wrap"><select id="sleep-minutes"><option value="1" data-i18n="oneMinute">1 dakika</option><option value="5" selected data-i18n="fiveMinutes">5 dakika</option><option value="15" data-i18n="fifteenMinutes">15 dakika</option><option value="30" data-i18n="thirtyMinutes">30 dakika</option></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg></div>
+          </div>
+          <div class="preference-row"><div><h4 data-i18n="restoreTabs">Başlangıçta eski sekmeleri aç</h4><p data-i18n="restoreHint">Kapalıysa her açılış yeni bir sekmeyle başlar.</p></div><label class="switch"><input id="restore-tabs" type="checkbox" aria-label="Başlangıçta eski sekmeleri aç" data-i18n-aria-label="restoreTabs"><span></span></label></div>
+          <div class="preference-row"><div><h4 data-i18n="recordHistory">Gezinme geçmişini kaydet</h4><p data-i18n="recordHint">Bu Mac’te son 30 gün, en fazla 500 kayıt.</p></div><label class="switch"><input id="record-history" type="checkbox" checked aria-label="Gezinme geçmişini kaydet" data-i18n-aria-label="recordHistory"><span></span></label></div>
+          <details class="sleep-note"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13A8 8 0 0 1 11 4a8 8 0 1 0 9 9Z"/></svg><span data-i18n="keepAwakeNote">Kaydedilmemiş içerikler için sekmeyi uyanık tut.</span><b>+</b></summary><p data-i18n="sleepExplanation">Uyuyan sekmeler son adresinden yeniden yüklenir. Kaydedilmemiş form içeriği, sayfa konumu ve gezinme geçmişi kaybolabilir. Müzik, görüşme ve düzenleme sırasında sekmeyi uyanık tut; bu sekmeler sınıra dahil edilmez.</p></details>
+          <div class="sleep-action"><button id="sleep-now" class="settings-button"><span data-i18n="sleepNow">Arka plan sekmelerini uyut</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button><span id="settings-status" role="status"></span></div>
+        </section>
+        <section class="app-section" aria-labelledby="about-title">
+          <div class="section-title"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 11v5m0-9v1"/></svg><h3 id="about-title" data-i18n="application">Uygulama</h3></div>
+          <div class="app-summary"><div class="app-icon" aria-hidden="true">b<span>·</span></div><div class="app-details"><h4>Brix Browser <span id="app-version" class="version">—</span></h4><p id="app-platform" data-i18n="versionLoading">Sürüm bilgisi alınıyor</p></div><button id="check-updates" class="settings-button update-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7v5h-5M5 17v-5h5"/><path d="M6.4 8a6 6 0 0 1 10-2L19 9M5 15l2.6 3a6 6 0 0 0 10-2"/></svg><span data-i18n="checkUpdates">Güncellemeleri denetle</span></button></div>
+          <p id="automatic-update-state" class="update-status" data-i18n="updateLoading">Güncelleme durumu alınıyor…</p>
+          <p id="update-status" class="update-status" role="status" aria-live="polite" data-i18n="updateInitial">Çalışan sürümün durumunu buradan kontrol edebilirsin.</p>
+          <div class="instance-status"><span></span><span data-i18n="singleInstance">Tek uygulama, tek oturum.</span></div>
+        </section>
+        </div>
+        <section id="settings-history" role="tabpanel" aria-labelledby="settings-tab-history" hidden>
+          <div class="history-heading"><div><h3 data-i18n="browsingHistory">Gezinme geçmişi</h3><p id="history-count"></p></div><button id="clear-history" class="settings-button" data-i18n="clearHistory">Geçmişi temizle</button></div>
+          <div id="history-confirm" class="history-confirm" hidden><span data-i18n="historyConfirm">Tüm geçmiş kayıtları bu Mac’ten silinsin mi?</span><button id="confirm-clear-history" class="settings-button" data-i18n="deleteHistory">Evet, geçmişi sil</button><button id="cancel-clear-history" class="settings-button" data-i18n="cancel">Vazgeç</button></div>
+          <input id="history-search" type="search" aria-label="Geçmişte ara" data-i18n-aria-label="searchHistory" placeholder="Sayfa adı veya adreste ara…" data-i18n-placeholder="searchHistoryPlaceholder" autocomplete="off">
+          <div id="history-list"></div>
+          <p class="history-privacy" data-i18n="historyPrivacy">Adreslerin sorgu parametreleri ve # sonrası bu listeye kaydedilmez. Form içerikleri ve şifreler geçmişe alınmaz.</p>
+        </section>
+        <section id="settings-favorites" role="tabpanel" aria-labelledby="settings-tab-favorites" hidden>
+          <div class="preference-row"><div><h4><label for="show-favorites-bar" data-i18n="showFavoritesBar">Sık kullanılanlar çubuğunu göster</label></h4><p data-i18n="favoritesBarHint">Adres çubuğunun altında gösterilir. Sığmayan kayıtlar sağdaki listede açılır.</p></div><label class="switch"><input id="show-favorites-bar" type="checkbox" checked aria-label="Sık kullanılanlar çubuğunu göster" data-i18n-aria-label="showFavoritesBar"><span></span></label></div>
+          <div class="history-heading"><div><h3 data-i18n="favorites">Sık kullanılanlar</h3><p id="favorites-count"></p></div></div>
+          <input id="favorites-search" type="search" aria-label="Sık kullanılanlarda ara" data-i18n-aria-label="searchFavorites" placeholder="Sayfa adı veya adreste ara…" data-i18n-placeholder="searchHistoryPlaceholder" autocomplete="off">
+          <div id="favorites-list"></div>
+          <p class="history-privacy" data-i18n="favoritesPrivacy">Bu cihazda saklanır. Adresin sorgu parametreleri ve # sonrası kaydedilmez.</p>
+        </section>
+        <section id="settings-downloads" role="tabpanel" aria-labelledby="settings-tab-downloads" hidden>
+          <h3 data-i18n="downloadFolder">İndirme klasörü</h3>
+          <p id="download-folder" class="download-path"></p>
+          <div class="download-folder-actions">
+            <button id="choose-download-folder" class="settings-button" data-i18n="chooseFolder">Klasör seç</button>
+            <button id="reset-download-folder" class="settings-button" data-i18n="resetFolder">Varsayılana dön</button>
+          </div>
+          <h3 data-i18n="recentDownloads">Bu oturumdaki indirmeler</h3>
+          <ul id="download-list" aria-live="polite"></ul>
+        </section>
+        <section id="settings-security" role="tabpanel" aria-labelledby="settings-tab-security" hidden>
+          <h3 data-i18n="privacySecurity">Gizlilik ve güvenlik</h3>
+          <div class="security-row"><span data-i18n="connections">Bağlantılar</span><strong data-i18n="httpsOnly">Yalnızca HTTPS</strong></div>
+          <p data-i18n="connectionExplanation">HTTP, dosya ve özel uygulama bağlantıları engellenir. Mac’te HTTP alt kaynakları WebKit filtresiyle durdurulur; filtre kurulamazsa sayfa açılmaz.</p>
+          <div class="security-row"><span data-i18n="passwords">Girilen şifreler</span><strong data-i18n="passwordsNotSaved">Uygulama tarafından kaydedilmez</strong></div>
+          <p data-i18n="passwordHint">Formlar ziyaret ettiğin sitede çalışır. Şifreyi doğrulayan ve sunucuda uygun biçimde saklaması gereken o sitedir. HTTPS tek başına bir sitenin güvenilir olduğunu kanıtlamaz.</p>
+          <div class="security-row"><span data-i18n="fileAccess">Dosya erişimi</span><strong>macOS Sandbox</strong></div>
+          <p data-i18n="fileHint">Geçmiş, tercihler ve site verileri uygulamanın özel kapsayıcısında tutulur. İndirmeler macOS İndirilenler klasörüne veya seçtiğin klasöre kaydedilir.</p>
+          <div class="security-row"><span data-i18n="updateDistribution">Güncelleme dağıtımı</span><strong id="security-update-channel">—</strong></div>
+          <p id="security-update-note"></p>
+          <div class="preference-row"><div><h4><label for="share-usage" data-i18n="shareUsage">Kullanım istatistiklerine katkı sağla</label></h4><p data-i18n="shareUsageHint">İsteğe bağlıdır ve başlangıçta kapalıdır. Yalnızca rastgele kurulum kodu, sürüm, platform, mimari ve dağıtım kanalı gönderilir. Şifre, geçmiş, adres, sayfa içeriği ve çerez gönderilmez. Kapatınca bu cihazdaki kod silinir.</p></div><label class="switch"><input id="share-usage" type="checkbox" aria-label="Kullanım istatistiklerine katkı sağla" data-i18n-aria-label="shareUsage"><span></span></label></div>
+          <p data-i18n="usageRetention">Kurulum bildirimleri 90 gün tutulur. İndirme ve güncelleme istekleri ayrıca toplu sayılır; bu toplamlar 365 gün saklanır.</p>
+          <button id="privacy-policy" class="settings-button" data-i18n="openPrivacy">Gizlilik politikasını aç ↗</button>
+        </section>
+      </div>
+      <div class="settings-footer"><span><i></i><span data-i18n="autoSave">Değişiklikler otomatik kaydedilir</span></span><span id="settings-version">Brix Browser</span></div>
+    </aside>
+    <div id="error" role="alert" hidden></div>
+  </body>
+</html>

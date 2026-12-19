@@ -1,0 +1,14 @@
+{
+  "build": { "beforeBuildCommand": "npm run build" },
+  "bundle": {
+    "category": "Productivity",
+    "resources": null,
+    "macOS": {
+      "frameworks": [],
+      "infoPlist": "Info-AppStore.plist",
+      "entitlements": "Entitlements-AppStore.plist",
+      "signingIdentity": "3rd Party Mac Developer Application: UFUK AYYILDIZ (59D2753H36)",
+      "bundleVersion": "1010"
+    }
+  }
+}

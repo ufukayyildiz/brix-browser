@@ -1,0 +1,47 @@
+[package]
+name = "brix-browser"
+version = "0.2.2"
+description = "A small system-webview browser with sleeping tabs"
+authors = ["Brix"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.94"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+default = ["direct-updates"]
+direct-updates = ["dep:semver"]
+
+[dependencies]
+tauri = { version = "2", features = ["unstable"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+tokio = { version = "1", features = ["sync", "time", "macros"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+semver = { version = "1", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSString", "NSError", "NSArray", "NSBundle", "NSPathUtilities"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSRunningApplication", "libc"] }
+objc2-web-kit = { version = "0.3", default-features = false, features = ["WKContentRuleListStore", "WKContentRuleList", "WKUserContentController", "WKWebView", "WKWebViewConfiguration", "block2"] }
+block2 = "0.6"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-single-instance = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+panic = "abort"
+
+[patch.crates-io]
+# See vendor/README.md for provenance, scope and removal criteria.
+serde_with = { path = "../vendor/serde_with" }
+tauri-plugin-single-instance = { path = "../vendor/tauri-plugin-single-instance" }

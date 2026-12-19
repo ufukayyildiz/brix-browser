@@ -1,0 +1,187 @@
+#import <AppKit/AppKit.h>
+#import <WebKit/WebKit.h>
+#import <objc/runtime.h>
+#include <copyfile.h>
+#include <stdlib.h>
+#include <string.h>
+
+// Preserve Wry's delegate behavior while retaining the native cancellation
+// handles. All methods below run on WebKit's main thread.
+@class BrixNavigationGuard;
+@interface BrixDownloadGuard : NSObject <WKDownloadDelegate>
+@property(nonatomic, weak) id<WKDownloadDelegate> original;
+@property(nonatomic, weak) BrixNavigationGuard *owner;
+@property(nonatomic) BOOL accepted;
+@property(nonatomic) BOOL terminal;
+@end
+
+@interface BrixNavigationGuard : NSObject <WKNavigationDelegate>
+@property(nonatomic, weak) id<WKNavigationDelegate> original;
+@property(nonatomic, strong) NSMutableArray<WKDownload *> *downloads;
+@property(nonatomic) BOOL draining;
+@property(nonatomic) BOOL cancellationComplete;
+@property(nonatomic, copy) void (^cancelWaiter)(void);
+- (void)completeCancellation;
+@end
+
+static char navigationGuardKey, downloadGuardKey;
+
+@implementation BrixDownloadGuard
+- (BOOL)respondsToSelector:(SEL)selector {
+    return [super respondsToSelector:selector] || [self.original respondsToSelector:selector];
+}
+- (id)forwardingTargetForSelector:(SEL)selector { return self.original; }
+- (void)download:(WKDownload *)download decideDestinationUsingResponse:(NSURLResponse *)response
+    suggestedFilename:(NSString *)name completionHandler:(void (^)(NSURL *))completion {
+    id<WKDownloadDelegate> original = self.original;
+    if (!original || !self.owner || self.owner.draining) { completion(nil); return; }
+    [original download:download decideDestinationUsingResponse:response suggestedFilename:name
+        completionHandler:^(NSURL *destination) {
+            if (destination && self.owner && !self.owner.draining) {
+                self.accepted = YES;
+                [self.owner.downloads addObject:download];
+                completion(destination);
+            } else { completion(nil); }
+        }];
+}
+- (void)downloadDidFinish:(WKDownload *)download {
+    if (!self.accepted || self.terminal) return;
+    self.terminal = YES;
+    [self.owner.downloads removeObject:download];
+    [self.original downloadDidFinish:download];
+}
+- (void)download:(WKDownload *)download didFailWithError:(NSError *)error resumeData:(NSData *)data {
+    if (!self.accepted || self.terminal) return;
+    self.terminal = YES;
+    [self.owner.downloads removeObject:download];
+    [self.original download:download didFailWithError:error resumeData:data];
+}
+@end
+
+@implementation BrixNavigationGuard
+- (void)completeCancellation {
+    self.cancellationComplete = YES;
+    void (^callback)(void) = self.cancelWaiter;
+    self.cancelWaiter = nil;
+    if (callback) callback();
+}
+- (BOOL)respondsToSelector:(SEL)selector {
+    return [super respondsToSelector:selector] || [self.original respondsToSelector:selector];
+}
+- (id)forwardingTargetForSelector:(SEL)selector { return self.original; }
+- (void)guardDownload:(WKDownload *)download {
+    BrixDownloadGuard *guard = [BrixDownloadGuard new];
+    guard.original = download.delegate;
+    guard.owner = self;
+    objc_setAssociatedObject(download, &downloadGuardKey, guard, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    download.delegate = guard;
+}
+- (void)webView:(WKWebView *)view navigationAction:(WKNavigationAction *)action didBecomeDownload:(WKDownload *)download {
+    [self.original webView:view navigationAction:action didBecomeDownload:download];
+    [self guardDownload:download];
+}
+- (void)webView:(WKWebView *)view navigationResponse:(WKNavigationResponse *)response didBecomeDownload:(WKDownload *)download {
+    [self.original webView:view navigationResponse:response didBecomeDownload:download];
+    [self guardDownload:download];
+}
+@end
+
+int brix_install_download_guard(void *pointer) {
+    WKWebView *view = (__bridge WKWebView *)pointer;
+    if (objc_getAssociatedObject(view, &navigationGuardKey)) return 1;
+    if (!view.navigationDelegate) return 0;
+    BrixNavigationGuard *guard = [BrixNavigationGuard new];
+    guard.original = view.navigationDelegate;
+    guard.downloads = [NSMutableArray new];
+    objc_setAssociatedObject(view, &navigationGuardKey, guard, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    view.navigationDelegate = guard;
+    return 1;
+}
+
+void brix_cancel_downloads(void *pointer, void (^completion)(void)) {
+    WKWebView *view = (__bridge WKWebView *)pointer;
+    BrixNavigationGuard *guard = objc_getAssociatedObject(view, &navigationGuardKey);
+    if (!guard || guard.cancellationComplete) { completion(); return; }
+    // Rust serializes callers and expires the previous receiver before retry.
+    // Replacing its block keeps a stalled WebKit cancellation bounded.
+    guard.cancelWaiter = completion;
+    if (guard.draining) return;
+    // Freeze admission on the same main-thread boundary as Requested callbacks.
+    guard.draining = YES;
+    NSArray<WKDownload *> *downloads = [guard.downloads copy];
+    if (!downloads.count) { [guard completeCancellation]; return; }
+    __block NSUInteger remaining = downloads.count;
+    for (WKDownload *download in downloads) {
+        [download cancel:^(NSData *resumeData) {
+            // Never retain resumable request data or release files/permits
+            // until WebKit acknowledges cancellation.
+            [guard.downloads removeObject:download];
+            if (--remaining == 0) [guard completeCancellation];
+        }];
+    }
+}
+
+static NSURL *fileURL(const char *path) {
+    return [NSURL fileURLWithFileSystemRepresentation:path isDirectory:NO relativeToURL:nil];
+}
+
+// 1 = selected, 0 = cancelled, -1 = could not save the permission.
+int brix_choose_download_folder(const char *bookmarkPath) {
+    @autoreleasepool {
+        NSOpenPanel *panel = [NSOpenPanel openPanel];
+        panel.canChooseDirectories = YES;
+        panel.canChooseFiles = NO;
+        panel.canCreateDirectories = YES;
+        panel.allowsMultipleSelection = NO;
+        if ([panel runModal] != NSModalResponseOK) {
+            return 0;
+        }
+        NSData *bookmark = [panel.URL bookmarkDataWithOptions:NSURLBookmarkCreationWithSecurityScope
+            includingResourceValuesForKeys:nil relativeToURL:nil error:nil];
+        return bookmark && [bookmark writeToURL:fileURL(bookmarkPath) atomically:YES] ? 1 : -1;
+    }
+}
+
+// If a custom folder was chosen, keep its scope open until the caller releases it.
+char *brix_download_folder(const char *bookmarkPath, void **scope) {
+    @autoreleasepool {
+        NSURL *bookmarkURL = fileURL(bookmarkPath);
+        NSError *error = nil;
+        NSData *bookmark = [NSData dataWithContentsOfURL:bookmarkURL options:0 error:&error];
+        NSURL *folder;
+        if (bookmark) {
+            BOOL stale = NO;
+            folder = [NSURL URLByResolvingBookmarkData:bookmark options:NSURLBookmarkResolutionWithSecurityScope
+                relativeToURL:nil bookmarkDataIsStale:&stale error:nil];
+            if (![folder startAccessingSecurityScopedResource]) {
+                return NULL;
+            }
+            if (stale) {
+                NSData *renewed = [folder bookmarkDataWithOptions:NSURLBookmarkCreationWithSecurityScope
+                    includingResourceValuesForKeys:nil relativeToURL:nil error:nil];
+                [renewed writeToURL:bookmarkURL atomically:YES];
+            }
+            *scope = (__bridge_retained void *)folder;
+        } else {
+            if (error.code != NSFileReadNoSuchFileError) {
+                return NULL;
+            }
+            folder = [[NSFileManager defaultManager] URLForDirectory:NSDownloadsDirectory
+                inDomain:NSUserDomainMask appropriateForURL:nil create:NO error:nil];
+        }
+        const char *path = folder.fileSystemRepresentation;
+        return path ? strdup(path) : NULL;
+    }
+}
+
+void brix_release_download_folder(void *scope) {
+    @autoreleasepool {
+        NSURL *folder = (__bridge_transfer NSURL *)scope;
+        [folder stopAccessingSecurityScopedResource];
+    }
+}
+
+// Preserve WebKit's extended attributes, including quarantine, during export.
+int brix_copy_download(int source, int destination) {
+    return fcopyfile(source, destination, NULL, COPYFILE_DATA | COPYFILE_XATTR);
+}
